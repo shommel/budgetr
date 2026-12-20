@@ -41,11 +41,12 @@ The app needs to be hosted at an https address. GitHub Pages does this for free 
 
 1. Push to GitHub, then on github.com open the repo's **Settings → Pages**.
 2. Under "Build and deployment", set Source to **Deploy from a branch**, branch **main**, folder **/ (root)**.
-3. After a minute it's live at `https://<your-username>.github.io/budget-app/`.
+3. After a minute it's live at `https://<your-username>.github.io/<repo-name>/` (or under your custom domain).
 4. Open that address in **Safari** on your iPhone, tap **Share → Add to Home Screen**.
 
-Updates: push to main, then close and reopen the app (sometimes twice) to get the new version.
-You don't need to re-add it, and your data is kept.
+Updates: bump `VERSION` in `sw.js`, then push to main. The next time the app is opened or
+brought back to the front, it notices the new version and reloads itself (if a form is open, it
+waits until the form closes). You don't need to re-add it, and your data is kept.
 
 **Your data** lives only on the phone, inside the installed app. It is not part of the code, so
 updating the app doesn't touch it. It is lost if you delete the Home Screen app or the address

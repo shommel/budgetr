@@ -410,6 +410,8 @@ function closeSheet() {
   root.classList.remove('open');
   root.innerHTML = '';
   document.body.classList.remove('sheet-open');
+  // An update arrived while a form was open: apply it now, after whatever was being saved.
+  if (updatePending) setTimeout(applyUpdate, 300);
 }
 
 function sheetHead(title) {
@@ -826,7 +828,41 @@ for (const el of document.querySelectorAll('[data-ui-icon]')) el.outerHTML = svg
 render();
 
 // Offline support. Service workers need https or localhost.
+// ---------- updates & offline support ----------
+// The service worker (sw.js) keeps a copy of the app for offline use. When a new version is
+// published, it takes over and the app reloads itself to show it, unless a form is open,
+// in which case it waits until the form closes so nothing being typed is lost.
+
+let updatePending = false;
+
+function applyUpdate() {
+  if ($('#sheet-root').classList.contains('open')) {
+    updatePending = true;
+    return;
+  }
+  sessionStorage.setItem('budgetr:updated', '1');
+  location.reload();
+}
+
+if (sessionStorage.getItem('budgetr:updated')) {
+  sessionStorage.removeItem('budgetr:updated');
+  toast('Budgetr updated');
+}
+
+// Service workers need https or localhost.
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('Service worker not registered', err));
+  const hadWorker = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // On the very first visit the worker takes over a page that's already current.
+    if (hadWorker) applyUpdate();
+  });
+  navigator.serviceWorker.register('./sw.js')
+    .then((registration) => {
+      // Home Screen apps are rarely restarted, so look for an update whenever it's reopened.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') registration.update().catch(() => {});
+      });
+    })
+    .catch((err) => console.warn('Service worker not registered', err));
 }
 navigator.storage?.persist?.().catch(() => {});
