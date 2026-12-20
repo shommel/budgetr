@@ -2,6 +2,8 @@
 // (uses macOS's built-in JavaScriptCore, so nothing needs installing)
 
 import * as L from '../js/logic.js';
+import { normalize, defaultState } from '../js/store.js';
+import { nextColor, cssColor, firstGrapheme, COLORS } from '../js/theme.js';
 
 const log = globalThis.print ?? console.log;
 let passed = 0;
@@ -32,6 +34,9 @@ eq(L.addMonths('2026-01-15', -1), '2025-12-15', 'negative months');
 eq(L.addDays('2026-12-28', 7), '2027-01-04', 'days cross year');
 eq(L.shiftMonth('2026-12', 1), '2027-01', 'shiftMonth forward');
 eq(L.shiftMonth('2026-01', -1), '2025-12', 'shiftMonth back');
+eq(L.daysBetween('2026-12-01', '2026-12-20'), 19, 'daysBetween');
+eq(L.daysBetween('2026-12-20', '2027-01-03'), 14, 'daysBetween across year');
+eq(L.daysBetween('2026-03-01', '2026-02-28'), -1, 'daysBetween backwards');
 eq(L.monthBounds('2026-02'), { start: '2026-02-01', end: '2026-02-28', days: 28 }, 'monthBounds');
 
 // --- money ---
@@ -139,9 +144,43 @@ eq(L.monthlyEquivalent(rule({ frequency: 'yearly', amount: 12000 })), 1000, 'yea
   eq(Math.round(s.elapsed * 100), 65, 'elapsed 20/31');
 
   const slices = L.spendingBreakdown(s);
-  eq(slices.map((x) => x.key), ['g', 'd', 'f', '_rest'], 'slices largest first, rest last');
-  eq(slices.at(-1).amount, 1000, 'rest amount');
+  eq(slices.map((x) => x.key), ['g', 'd', 'f', '_none'], 'slices largest first, uncategorized last');
+  eq(slices.at(-1).amount, 1000, 'uncategorized amount');
 }
+
+// --- upgrading data saved by the first version (numbered color slots, no icons) ---
+{
+  const v1 = {
+    version: 1, currency: 'USD',
+    categories: [
+      { id: 'a', name: 'Groceries', limit: 40000, colorSlot: 1 },
+      { id: 'b', name: 'Boat fund', limit: 0, colorSlot: null },
+      { id: 'c', name: 'Housing', limit: 80000, colorSlot: 0 },
+    ],
+    transactions: [{ id: 't', type: 'expense', amount: 500, categoryId: 'a', note: 'x', date: '2026-12-01', recurringId: null }],
+    recurring: [{ id: 'r', type: 'income', amount: 1, categoryId: null, note: '', frequency: 'monthly', startDate: '2026-12-01', endDate: null, generatedCount: 1, lastDate: '2026-12-01' }],
+  };
+  const up = normalize(JSON.parse(JSON.stringify(v1)));
+  eq(up.categories.map((c) => c.color), ['orange', 'slate', 'blue'], 'slots become named colors');
+  eq(up.categories.map((c) => c.icon), ['🛒', null, '🏠'], 'familiar names get icons');
+  eq(up.categories.map((c) => c.limit), [40000, 0, 80000], 'limits kept');
+  eq(up.transactions.length + up.recurring.length, 2, 'transactions and rules kept');
+  eq('colorSlot' in up.categories[0], false, 'old field dropped');
+  const again = normalize(JSON.parse(JSON.stringify(up)));
+  eq(again.categories, up.categories, 'upgrading twice changes nothing');
+  const custom = normalize({ categories: [{ id: 'x', name: 'X', color: '#12ab9F', icon: '🐶🐱' }, { id: 'y', name: 'Groceries', icon: null }], transactions: [] });
+  eq(custom.categories.map((c) => [c.color, c.icon]), [['#12ab9F', '🐶'], ['slate', null]], 'custom hex kept, one icon, chosen "no icon" kept');
+}
+
+// --- theme ---
+eq(defaultState().categories.map((c) => c.color), COLORS.slice(0, 7).map((c) => c.id), 'starter colors in order');
+eq(nextColor([{ color: 'blue' }, { color: 'orange' }]), 'aqua', 'next unused color');
+eq(nextColor(COLORS.map((c) => ({ color: c.id })).concat([{ color: 'blue' }])), 'orange', 'least-used once all used');
+eq(cssColor('blue'), 'var(--k-blue)', 'preset → variable');
+eq(cssColor('#abcdef'), '#abcdef', 'hex as-is');
+eq(cssColor('nope'), 'var(--c-none)', 'unknown → gray');
+eq(firstGrapheme('  👨‍👩‍👧 family'), '👨‍👩‍👧', 'keeps a whole emoji');
+eq(firstGrapheme(''), null, 'empty icon');
 
 log(`${passed} passed, ${failed} failed`);
 if (failed) throw new Error(`${failed} test(s) failed`);

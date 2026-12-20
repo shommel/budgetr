@@ -58,6 +58,13 @@ export function addMonths(iso, n) {
   return `${ny}-${pad(nm)}-${pad(Math.min(d, daysInMonth(ny, nm)))}`;
 }
 
+/** Whole days from one date to another (negative if `to` is earlier). */
+export function daysBetween(from, to) {
+  const a = parts(from);
+  const b = parts(to);
+  return Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / 86400000);
+}
+
 export function shiftMonth(monthKey, n) {
   return addMonths(`${monthKey}-01`, n).slice(0, 7);
 }
@@ -261,19 +268,16 @@ export function summarize(state, monthKey, today) {
 }
 
 /**
- * Slices for the spending chart: one per category with spending, largest first.
- * Categories without a color slot (past the 8th) and uncategorized spending fold into
- * a single gray "Everything else" slice at the end.
+ * Slices for the spending chart: one per category with spending, largest first, then any
+ * spending with no category (from deleted categories) as a last "Uncategorized" slice.
  */
 export function spendingBreakdown(summary) {
-  const slices = [];
-  let rest = summary.uncategorized;
-  for (const row of summary.categories) {
-    if (row.spent <= 0) continue;
-    if (row.category.colorSlot == null) rest += row.spent;
-    else slices.push({ key: row.category.id, name: row.category.name, amount: row.spent, slot: row.category.colorSlot });
+  const slices = summary.categories
+    .filter((row) => row.spent > 0)
+    .map((row) => ({ key: row.category.id, name: row.category.name, amount: row.spent, category: row.category }))
+    .sort((a, b) => b.amount - a.amount);
+  if (summary.uncategorized > 0) {
+    slices.push({ key: '_none', name: 'Uncategorized', amount: summary.uncategorized, category: null });
   }
-  slices.sort((a, b) => b.amount - a.amount);
-  if (rest > 0) slices.push({ key: '_rest', name: 'Everything else', amount: rest, slot: null });
   return slices;
 }

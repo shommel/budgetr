@@ -2,9 +2,10 @@
 // nothing is sent anywhere. Use Settings → Export backup to keep a copy.
 
 import { isISODate } from './logic.js';
+import { COLORS, DEFAULT_ICONS, isColor, firstGrapheme } from './theme.js';
 
 const KEY = 'budgetr:v1';
-export const PALETTE_SIZE = 8;
+const BACKUP_KEY = 'budgetr:lastBackup';
 
 const DEFAULT_CATEGORIES = ['Housing', 'Groceries', 'Transportation', 'Utilities', 'Dining out', 'Fun', 'Other'];
 
@@ -17,25 +18,34 @@ export function defaultState() {
   return {
     version: 1,
     currency: 'USD',
-    categories: DEFAULT_CATEGORIES.map((name, i) => ({ id: newId(), name, limit: 0, colorSlot: i })),
+    categories: DEFAULT_CATEGORIES.map((name, i) => ({
+      id: newId(), name, limit: 0, color: COLORS[i].id, icon: DEFAULT_ICONS[name.toLowerCase()] ?? null,
+    })),
     transactions: [],
     recurring: [],
   };
 }
 
-/** The lowest chart color slot no category is using, or null when all 8 are taken. */
-export function freeColorSlot(categories) {
-  const used = new Set(categories.map((c) => c.colorSlot));
-  for (let i = 0; i < PALETTE_SIZE; i++) if (!used.has(i)) return i;
-  return null;
-}
-
 const isCents = (n) => Number.isInteger(n) && n >= 0;
 const str = (s, max = 80) => (typeof s === 'string' ? s.slice(0, max) : '');
 
+/** A category's color, upgrading data saved before colors were choosable (a numbered slot). */
+function categoryColor(c) {
+  if (isColor(c.color)) return c.color;
+  if (Number.isInteger(c.colorSlot) && COLORS[c.colorSlot]) return COLORS[c.colorSlot].id;
+  return 'slate';
+}
+
+/** A category's icon. Data saved before icons existed gets one if its name is a familiar one. */
+function categoryIcon(c) {
+  if ('icon' in c) return typeof c.icon === 'string' ? firstGrapheme(c.icon) : null;
+  return DEFAULT_ICONS[String(c.name).trim().toLowerCase()] ?? null;
+}
+
 /**
  * Check and tidy data from storage or an imported backup. Throws if it isn't Budgetr data;
- * drops individual entries that are malformed.
+ * drops individual entries that are malformed. This is also where data saved by older
+ * versions of Budgetr is upgraded, so updates never lose anything.
  */
 export function normalize(data) {
   if (!data || typeof data !== 'object' || !Array.isArray(data.categories) || !Array.isArray(data.transactions)) {
@@ -47,7 +57,8 @@ export function normalize(data) {
       id: String(c.id),
       name: str(c.name, 40),
       limit: isCents(c.limit) ? c.limit : 0,
-      colorSlot: Number.isInteger(c.colorSlot) && c.colorSlot >= 0 && c.colorSlot < PALETTE_SIZE ? c.colorSlot : null,
+      color: categoryColor(c),
+      icon: categoryIcon(c),
     }));
   const transactions = data.transactions
     .filter((t) => t && t.id && isCents(t.amount) && isISODate(t.date))
@@ -98,4 +109,13 @@ export function load() {
 
 export function save(state) {
   localStorage.setItem(KEY, JSON.stringify(state));
+}
+
+/** When a backup was last exported from this device ("YYYY-MM-DD"), or null. */
+export function lastBackup() {
+  return localStorage.getItem(BACKUP_KEY);
+}
+
+export function markBackedUp(date) {
+  localStorage.setItem(BACKUP_KEY, date);
 }

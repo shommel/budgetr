@@ -1,6 +1,5 @@
 /* Budgetr styles. Light and dark mode follow the phone's setting.
-   Chart colors (--c1..--c8) are a colorblind-checked categorical palette: each category
-   keeps its color slot for life, so colors never shuffle when spending changes. */
+   Category colors (--k-blue etc.) are defined in js/theme.js, which has the full list. */
 
 :root {
   color-scheme: light dark;
@@ -16,8 +15,6 @@
   --good: #006c10;
   --bad: #dc3c3d;
   --bad-text: #c42b2c;
-  --c1: #257de0; --c2: #f47230; --c3: #00b894; --c4: #f2a600;
-  --c5: #ee7fac; --c6: #008a17; --c7: #6a4ce2; --c8: #ec4647;
   --c-none: #a3a3a3;
   --radius: 18px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -37,8 +34,6 @@
     --good: #53c556;
     --bad: #dc3c3d;
     --bad-text: #f07a7a;
-    --c1: #338ced; --c2: #e76624; --c3: #00a888; --c4: #d28e05;
-    --c5: #e24d8b; --c6: #0aac23; --c7: #9887ef; --c8: #eb6263;
     --c-none: #6b6b6b;
   }
 }
@@ -203,7 +198,7 @@ main {
 .list.tight { padding-top: 4px; padding-bottom: 4px; }
 .row {
   display: grid;
-  grid-template-columns: 12px 1fr auto;
+  grid-template-columns: 32px 1fr auto;
   align-items: center;
   column-gap: 12px;
   row-gap: 8px;
@@ -216,7 +211,22 @@ main {
 .row:active:not(.static) { opacity: 0.6; }
 .row.ended { opacity: 0.5; }
 .swatch { width: 12px; height: 12px; border-radius: 4px; }
-.swatch.income { background: none; border: 2.5px solid var(--good); border-radius: 50%; }
+.badge {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  font-size: 17px;
+  line-height: 1;
+}
+.badge::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--cat); opacity: 0.2; }
+.badge i { position: relative; font-style: normal; }
+.badge.plain::after { content: ''; position: relative; width: 12px; height: 12px; border-radius: 4px; background: var(--cat); }
+.badge.big { width: 60px; height: 60px; border-radius: 18px; font-size: 32px; }
+.badge.big.plain::after { width: 22px; height: 22px; border-radius: 7px; }
 .row-title { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-sub { display: block; font-size: 13px; color: var(--ink-2); margin-top: 1px; }
 .row-end { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -347,6 +357,7 @@ main {
 .chip input { position: absolute; opacity: 0; pointer-events: none; }
 .chip span { display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border-radius: 999px; background: var(--card); font-size: 15px; cursor: pointer; }
 .chip .dot { width: 10px; height: 10px; border-radius: 50%; }
+.chip .chip-icon { font-style: normal; font-size: 16px; line-height: 1; }
 .chip input:checked + span { background: var(--ink); color: var(--card); }
 .chip input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
 
@@ -378,6 +389,28 @@ main {
 .field input[type="date"] { -webkit-appearance: none; appearance: none; min-height: 1.5em; }
 .field input::-webkit-date-and-time-value { text-align: right; }
 .field input::placeholder { color: var(--ink-2); opacity: 0.6; }
+
+/* ---------- category editor ---------- */
+
+.cat-preview { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 4px 0 16px; }
+#cat-preview-name { font-size: 17px; font-weight: 600; }
+
+.color-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 12px; padding: 14px; }
+.color-opt { position: relative; aspect-ratio: 1; border-radius: 50%; background: var(--opt); }
+.color-opt.selected { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--ink); }
+.color-opt.custom { background: conic-gradient(#f43f5e, #f59e0b, #84cc16, #10b981, #0ea5e9, #6366f1, #d946ef, #f43f5e); cursor: pointer; }
+.color-opt.custom::after { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: var(--opt); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
+.color-opt.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; cursor: pointer; }
+
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 4px; padding: 10px; }
+.icon-opt { aspect-ratio: 1; display: grid; place-items: center; border-radius: 12px; font-size: 24px; line-height: 1; }
+.icon-opt small { font-size: 11px; font-weight: 500; color: var(--ink-2); }
+.icon-opt.selected { background: var(--fill); box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* ---------- notices ---------- */
+
+.notice-title { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+.notice .muted { line-height: 1.45; }
 
 /* ---------- toast ---------- */
 

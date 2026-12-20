@@ -3,7 +3,8 @@
 // and keeps the code simple.
 
 import * as L from './logic.js';
-import { load, save, newId, normalize, defaultState, freeColorSlot } from './store.js';
+import { load, save, newId, normalize, defaultState, lastBackup, markBackedUp } from './store.js';
+import { COLORS, ICONS, INCOME_ICON, cssColor, isHex, nextColor, firstGrapheme, installColorVariables } from './theme.js';
 
 let state = load();
 const ui = {
@@ -29,12 +30,8 @@ function categoryById(id) {
   return state.categories.find((c) => c.id === id) || null;
 }
 
-function slotColor(slot) {
-  return slot == null ? 'var(--c-none)' : `var(--c${slot + 1})`;
-}
-
 function categoryColor(cat) {
-  return slotColor(cat ? cat.colorSlot : null);
+  return cssColor(cat?.color);
 }
 
 function localDate(iso) {
@@ -76,11 +73,11 @@ function entryName(entry) {
   return categoryById(entry.categoryId)?.name ?? 'Uncategorized';
 }
 
-/** Row marker: a category's color square, or a ring for income (so it never looks like a category). */
-function swatch(type, cat) {
-  return type === 'income'
-    ? '<span class="swatch income" aria-hidden="true"></span>'
-    : `<span class="swatch" style="background:${categoryColor(cat)}" aria-hidden="true"></span>`;
+/** Row marker: the category's icon on a tint of its color (or just its color, if no icon). */
+function badge(type, cat) {
+  if (type === 'income') return `<span class="badge" style="--cat:var(--good)" aria-hidden="true"><i>${INCOME_ICON}</i></span>`;
+  const icon = cat?.icon;
+  return `<span class="badge${icon ? '' : ' plain'}" style="--cat:${categoryColor(cat)}" aria-hidden="true">${icon ? `<i>${esc(icon)}</i>` : ''}</span>`;
 }
 
 function signedMoney(entry) {
@@ -128,7 +125,25 @@ const VIEWS = { home: viewHome, budget: viewBudget, activity: viewActivity, recu
 function viewHome(s) {
   const isNow = s.monthKey === L.monthOf(today());
   const daysLeft = s.days - Number(today().slice(8, 10));
-  return [heroCard(s, isNow, daysLeft), statsRow(s), chartCard(s), allocationCard(s, isNow), upcomingCard(s)].join('');
+  return [backupCard(), heroCard(s, isNow, daysLeft), statsRow(s), chartCard(s), allocationCard(s, isNow), upcomingCard(s)].join('');
+}
+
+/** Nudge to save a backup when there's data and none was saved in the last 14 days. */
+function backupCard() {
+  if (!state.transactions.length) return '';
+  const last = lastBackup();
+  const age = last ? L.daysBetween(last, today()) : null;
+  if (age != null && age < 14) return '';
+  return `<section class="card notice">
+    <p class="notice-title">Back up your data</p>
+    <p class="muted small">${last ? `Your last backup was ${plural(age, 'day')} ago.` : "You haven't saved a backup yet."} Your budget is stored only on this phone, so save a copy to Files now and then.</p>
+    <button type="button" class="btn primary" data-action="export">Save backup</button>
+  </section>`;
+}
+
+function backupStatus() {
+  const last = lastBackup();
+  return last ? `Last backup: ${dayLabel(last)}` : 'No backup saved yet';
 }
 
 function heroCard(s, isNow, daysLeft) {
@@ -168,8 +183,8 @@ function chartCard(s) {
   const pct = (amount) => `${Math.round((amount / total) * 100)}%`;
   const legend = slices.map((x) => `
     <button type="button" class="legend-row ${focus && focus !== x ? 'dim' : ''}" data-action="focus" data-key="${esc(x.key)}" aria-pressed="${focus === x}">
-      <span class="swatch" style="background:${slotColor(x.slot)}"></span>
-      <span class="legend-name">${esc(x.name)}</span>
+      <span class="swatch" style="background:${categoryColor(x.category)}"></span>
+      <span class="legend-name">${x.category?.icon ? `${esc(x.category.icon)} ` : ''}${esc(x.name)}</span>
       <span class="legend-amt">${money(x.amount)}</span>
       <span class="legend-pct">${pct(x.amount)}</span>
     </button>`).join('');
@@ -198,7 +213,7 @@ function donut(slices, total, focus, center) {
     angle += sweep;
     const dim = focus && focus !== x ? ' dim' : '';
     const label = `${esc(x.name)}: ${esc(money(x.amount))}`;
-    const attrs = `class="seg${dim}" stroke="${slotColor(x.slot)}" data-action="focus" data-key="${esc(x.key)}"`;
+    const attrs = `class="seg${dim}" stroke="${categoryColor(x.category)}" data-action="focus" data-key="${esc(x.key)}"`;
     if (slices.length === 1) {
       return `<circle cx="${cx}" cy="${cy}" r="${r}" ${attrs}><title>${label}</title></circle>`;
     }
@@ -234,7 +249,7 @@ function upcomingCard(s) {
   if (!s.upcoming.length) return '';
   const rows = s.upcoming.slice(0, 6).map(({ rule, date }) => `
     <button type="button" class="row" data-action="edit-rule" data-id="${esc(rule.id)}">
-      ${swatch(rule.type, categoryById(rule.categoryId))}
+      ${badge(rule.type, categoryById(rule.categoryId))}
       <span><span class="row-title">${esc(entryName(rule))}</span><span class="row-sub">${esc(dayLabel(date))}</span></span>
       <span class="row-end ${rule.type === 'income' ? 'good' : ''}">${signedMoney(rule)}</span>
     </button>`).join('');
@@ -257,7 +272,7 @@ function viewBudget(s) {
 
   const rows = s.categories.map((row) => categoryRow(row, isNow ? s.elapsed : null)).join('');
   const uncategorized = s.uncategorized > 0
-    ? `<div class="row cat-row static"><span class="swatch" style="background:var(--c-none)"></span><span><span class="row-title">Uncategorized</span><span class="row-sub">From deleted categories</span></span><span class="row-end"><b>${money(s.uncategorized)}</b><small>spent</small></span></div>`
+    ? `<div class="row cat-row static">${badge('expense', null)}<span><span class="row-title">Uncategorized</span><span class="row-sub">From deleted categories</span></span><span class="row-end"><b>${money(s.uncategorized)}</b><small>spent</small></span></div>`
     : '';
   const paceNote = isNow && s.categories.some((r) => r.limit > 0)
     ? '<p class="muted small pace-note"><i class="pace-key"></i> marks how far through the month you are. A bar past it means you are spending faster than planned.</p>'
@@ -289,7 +304,7 @@ function categoryRow(row, pace) {
     bar = meter((spent / limit) * 100, left < 0 ? 'var(--bad)' : color, pace);
   }
   return `<button type="button" class="row cat-row" data-action="edit-category" data-id="${esc(category.id)}">
-    <span class="swatch" style="background:${color}"></span>
+    ${badge('expense', category)}
     <span><span class="row-title">${esc(category.name)}</span><span class="row-sub">${sub}</span></span>
     <span class="row-end">${end}</span>
     ${bar}
@@ -327,7 +342,7 @@ function txnRow(t) {
   if (t.note) sub.push(t.type === 'income' ? 'Income' : (cat?.name ?? 'Uncategorized'));
   if (t.recurringId) sub.push('Repeats');
   return `<button type="button" class="row" data-action="edit-txn" data-id="${esc(t.id)}">
-    ${swatch(t.type, cat)}
+    ${badge(t.type, cat)}
     <span><span class="row-title">${esc(entryName(t))}</span>${sub.length ? `<span class="row-sub">${esc(sub.join(' · '))}</span>` : ''}</span>
     <span class="row-end ${t.type === 'income' ? 'good' : ''}">${signedMoney(t)}</span>
   </button>`;
@@ -372,7 +387,7 @@ function ruleRow(r) {
   const when = next ? `Next ${dayLabel(next)}` : 'Ended';
   const cat = r.type === 'expense' ? categoryById(r.categoryId) : null;
   return `<button type="button" class="row ${next ? '' : 'ended'}" data-action="edit-rule" data-id="${esc(r.id)}">
-    ${swatch(r.type, cat)}
+    ${badge(r.type, cat)}
     <span><span class="row-title">${esc(entryName(r))}</span><span class="row-sub">${esc(L.FREQUENCIES[r.frequency])} · ${esc(when)}</span></span>
     <span class="row-end ${r.type === 'income' ? 'good' : ''}">${signedMoney(r)}</span>
   </button>`;
@@ -430,7 +445,7 @@ function openEntry({ txnId, ruleId, newRule } = {}) {
   const title = isRule ? (isNew ? 'New repeating' : 'Edit repeating') : (isNew ? 'Add' : 'Edit');
 
   const chips = state.categories.length
-    ? state.categories.map((c) => `<label class="chip"><input type="radio" name="categoryId" value="${esc(c.id)}" ${c.id === v.categoryId ? 'checked' : ''}><span><i class="dot" style="background:${categoryColor(c)}"></i>${esc(c.name)}</span></label>`).join('')
+    ? state.categories.map((c) => `<label class="chip"><input type="radio" name="categoryId" value="${esc(c.id)}" ${c.id === v.categoryId ? 'checked' : ''}><span>${c.icon ? `<i class="chip-icon">${esc(c.icon)}</i>` : `<i class="dot" style="background:${categoryColor(c)}"></i>`}${esc(c.name)}</span></label>`).join('')
     : '<p class="muted small">No categories yet. Add some on the Budget tab.</p>';
 
   const freqOptions = Object.entries(L.FREQUENCIES).map(([k, label]) => `<option value="${k}" ${k === v.frequency ? 'selected' : ''}>${label}</option>`).join('');
@@ -530,34 +545,111 @@ function saveEntry(form, { txn, rule, isRule }) {
 
 function openCategory(id) {
   const cat = id ? categoryById(id) : null;
+  const pick = { color: cat?.color ?? nextColor(state.categories), icon: cat ? cat.icon : null };
+  const customHex = isHex(pick.color) ? pick.color.toLowerCase() : '#5b8def';
+  const iconListed = pick.icon == null || ICONS.includes(pick.icon);
+  const colorOpts = COLORS.map((c) => `<button type="button" class="color-opt" data-color="${c.id}" aria-label="${c.name}" style="--opt:var(--k-${c.id})"></button>`).join('');
+  const iconOpts = ['', ...ICONS].map((ic) => `<button type="button" class="icon-opt" data-icon="${esc(ic)}" aria-label="${ic ? esc(ic) : 'No icon'}">${ic ? esc(ic) : '<small>None</small>'}</button>`).join('');
+
   openSheet(`<form class="form" id="cat-form" novalidate>
     ${sheetHead(cat ? 'Edit category' : 'New category')}
+    <div class="cat-preview"><span class="badge big" id="cat-badge" aria-hidden="true"></span><span id="cat-preview-name"></span></div>
     <label class="field"><span>Name</span><input name="name" maxlength="40" placeholder="e.g. Groceries" value="${esc(cat?.name ?? '')}" autocomplete="off"></label>
     <label class="field"><span>Monthly amount</span><input name="limit" inputmode="decimal" placeholder="${esc(currencySymbol())}0" value="${esc(L.centsToInput(cat?.limit ?? 0))}" autocomplete="off"></label>
     <p class="muted small">How much you plan to spend on this each month. Leave it empty to just track spending.</p>
+    <h3 class="group-head">Color</h3>
+    <div class="card color-grid">
+      ${colorOpts}
+      <label class="color-opt custom" data-color="custom" style="--opt:${customHex}" title="Custom color"><input type="color" value="${customHex}" aria-label="Custom color"></label>
+    </div>
+    <label class="field"><span>Hex code</span><input name="hex" maxlength="7" placeholder="#5b8def" value="${isHex(pick.color) ? esc(pick.color) : ''}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <h3 class="group-head">Icon</h3>
+    <div class="card icon-grid">${iconOpts}</div>
+    <label class="field"><span>Or type any emoji</span><input name="iconText" maxlength="16" value="${iconListed ? '' : esc(pick.icon)}" autocomplete="off" placeholder="🙂"></label>
     <p class="form-error" role="alert"></p>
     <button type="submit" class="btn primary">Save</button>
     ${cat ? `<button type="button" class="btn danger" data-action="delete-category" data-id="${esc(cat.id)}">Delete category</button>` : ''}
   </form>`, (sheet) => {
     const form = $('form', sheet);
+    const f = form.elements; // (form.name would be the form's own name, not the input)
+    const native = $('input[type=color]', sheet);
+    const customOpt = $('.color-opt.custom', sheet);
+    const error = $('.form-error', form);
+
+    const sync = () => {
+      for (const el of sheet.querySelectorAll('.color-opt')) {
+        const on = el.dataset.color === 'custom' ? isHex(pick.color) : el.dataset.color === pick.color;
+        el.classList.toggle('selected', on);
+      }
+      for (const el of sheet.querySelectorAll('.icon-opt')) {
+        el.classList.toggle('selected', (el.dataset.icon || null) === pick.icon && !f.iconText.value.trim());
+      }
+      const preview = $('#cat-badge', sheet);
+      preview.style.setProperty('--cat', cssColor(pick.color));
+      preview.classList.toggle('plain', !pick.icon);
+      preview.innerHTML = pick.icon ? `<i>${esc(pick.icon)}</i>` : '';
+      $('#cat-preview-name', sheet).textContent = f.name.value.trim() || 'New category';
+    };
+    const useCustom = (hex) => {
+      pick.color = hex.toLowerCase();
+      native.value = pick.color;
+      customOpt.style.setProperty('--opt', pick.color);
+      error.textContent = '';
+      sync();
+    };
+
+    sheet.addEventListener('click', (e) => {
+      const color = e.target.closest('button.color-opt');
+      if (color) {
+        pick.color = color.dataset.color;
+        f.hex.value = '';
+        sync();
+      }
+      const icon = e.target.closest('.icon-opt');
+      if (icon) {
+        pick.icon = icon.dataset.icon || null;
+        f.iconText.value = '';
+        sync();
+      }
+    });
+    native.addEventListener('input', () => {
+      f.hex.value = native.value;
+      useCustom(native.value);
+    });
+    f.hex.addEventListener('input', () => {
+      const raw = f.hex.value.trim();
+      const hex = raw.startsWith('#') ? raw : `#${raw}`;
+      if (isHex(hex)) useCustom(hex);
+    });
+    f.iconText.addEventListener('input', () => {
+      const typed = firstGrapheme(f.iconText.value);
+      if (typed) pick.icon = typed;
+      sync();
+    });
+    f.name.addEventListener('input', sync);
+
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const f = form.elements; // (form.name would be the form's own name, not the input)
       const name = f.name.value.trim();
       const rawLimit = f.limit.value.trim();
       const limit = rawLimit === '' ? 0 : L.parseAmount(rawLimit);
-      const error = $('.form-error', form);
-      if (!name) { error.textContent = 'Give it a name.'; f.name.focus(); return; }
-      if (Number.isNaN(limit)) { error.textContent = 'The amount should be a number, like 400.'; f.limit.focus(); return; }
+      const rawHex = f.hex.value.trim();
+      const fail = (msg, field) => { error.textContent = msg; field?.focus(); };
+      if (!name) return fail('Give it a name.', f.name);
+      if (Number.isNaN(limit)) return fail('The amount should be a number, like 400.', f.limit);
+      if (rawHex && !isHex(rawHex.startsWith('#') ? rawHex : `#${rawHex}`)) return fail('A hex code looks like #5b8def (# and 6 characters, 0-9 and a-f).', f.hex);
       const clash = state.categories.find((c) => c.name.toLowerCase() === name.toLowerCase() && c !== cat);
-      if (clash) { error.textContent = `You already have a category called ${clash.name}.`; f.name.focus(); return; }
-      if (cat) Object.assign(cat, { name, limit });
-      else state.categories.push({ id: newId(), name, limit, colorSlot: freeColorSlot(state.categories) });
+      if (clash) return fail(`You already have a category called ${clash.name}.`, f.name);
+      const fields = { name, limit, color: pick.color, icon: pick.icon };
+      if (cat) Object.assign(cat, fields);
+      else state.categories.push({ id: newId(), ...fields });
       closeSheet();
       commit();
       toast('Category saved');
     });
-    if (!cat) form.elements.name.focus();
+
+    sync();
+    if (!cat) f.name.focus();
   });
 }
 
@@ -567,7 +659,8 @@ function openSettings() {
     <header class="sheet-head"><span></span><h2>Settings</h2><button type="button" class="link strong" data-action="close-sheet">Done</button></header>
     <label class="field"><span>Currency</span><select id="currency">${options}</select></label>
     <h3 class="group-head">Backup</h3>
-    <p class="muted small">Your data is stored only on this device. Export a backup now and then so you don't lose it.</p>
+    <p class="muted small">Your data is stored only on this device. Updating the app keeps it, but deleting the app from your Home Screen erases it, so export a backup now and then (Save to Files works well).</p>
+    <p class="muted small"><b id="backup-status">${esc(backupStatus())}</b></p>
     <button type="button" class="btn secondary" data-action="export">Export backup</button>
     <button type="button" class="btn secondary" data-action="import">Import backup</button>
     <input type="file" id="import-file" accept="application/json,.json" hidden>
@@ -591,6 +684,7 @@ async function exportData() {
   if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
     try {
       await navigator.share({ files: [file], title: 'Budgetr backup' });
+      backedUp('Backup saved');
       return;
     } catch (err) {
       if (err.name === 'AbortError') return;
@@ -601,7 +695,15 @@ async function exportData() {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast('Backup downloaded');
+  backedUp('Backup downloaded');
+}
+
+function backedUp(message) {
+  markBackedUp(today());
+  const status = $('#backup-status');
+  if (status) status.textContent = backupStatus();
+  render();
+  toast(message);
 }
 
 async function importFile(file) {
@@ -708,6 +810,7 @@ window.addEventListener('storage', () => {
   render();
 });
 
+installColorVariables();
 render();
 
 // Offline support. Service workers need https or localhost.
