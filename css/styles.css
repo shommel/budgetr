@@ -56,6 +56,8 @@ body.sheet-open { overflow: hidden; }
 
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; }
 svg { display: block; }
+/* Lucide line icons (js/icons.js): drawn in the current text color. */
+.icon { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 h1, h2, h3, p { margin: 0; }
 
 .good { color: var(--good); }
@@ -163,6 +165,8 @@ main {
   transition: opacity 0.15s;
 }
 .legend-row.dim { opacity: 0.4; }
+.legend-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.legend-icon { flex: none; width: 16px; height: 16px; color: var(--ink-2); }
 .legend-amt { font-weight: 600; }
 .legend-pct { color: var(--ink-2); text-align: right; font-size: 14px; }
 
@@ -219,13 +223,13 @@ main {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  font-size: 17px;
-  line-height: 1;
+  color: var(--cat);
 }
 .badge::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--cat); opacity: 0.2; }
-.badge i { position: relative; font-style: normal; }
+.badge .icon { position: relative; width: 18px; height: 18px; }
 .badge.plain::after { content: ''; position: relative; width: 12px; height: 12px; border-radius: 4px; background: var(--cat); }
-.badge.big { width: 60px; height: 60px; border-radius: 18px; font-size: 32px; }
+.badge.big { width: 60px; height: 60px; border-radius: 18px; }
+.badge.big .icon { width: 30px; height: 30px; stroke-width: 1.8; }
 .badge.big.plain::after { width: 22px; height: 22px; border-radius: 7px; }
 .row-title { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-sub { display: block; font-size: 13px; color: var(--ink-2); margin-top: 1px; }
@@ -357,7 +361,7 @@ main {
 .chip input { position: absolute; opacity: 0; pointer-events: none; }
 .chip span { display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border-radius: 999px; background: var(--card); font-size: 15px; cursor: pointer; }
 .chip .dot { width: 10px; height: 10px; border-radius: 50%; }
-.chip .chip-icon { font-style: normal; font-size: 16px; line-height: 1; }
+.chip .chip-icon .icon { width: 16px; height: 16px; }
 .chip input:checked + span { background: var(--ink); color: var(--card); }
 .chip input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
 
@@ -403,9 +407,13 @@ main {
 .color-opt.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; cursor: pointer; }
 
 .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 4px; padding: 10px; }
-.icon-opt { aspect-ratio: 1; display: grid; place-items: center; border-radius: 12px; font-size: 24px; line-height: 1; }
+.icon-opt { aspect-ratio: 1; display: grid; place-items: center; border-radius: 12px; color: var(--ink); }
+.icon-opt .icon { width: 22px; height: 22px; stroke-width: 1.8; }
 .icon-opt small { font-size: 11px; font-weight: 500; color: var(--ink-2); }
-.icon-opt.selected { background: var(--fill); box-shadow: inset 0 0 0 2px var(--ink); }
+.icon-opt.selected { color: var(--pick); box-shadow: inset 0 0 0 2px var(--pick); }
+.icon-grid .icon-none { grid-column: 1 / -1; text-align: center; margin: 8px; }
+.form a { color: inherit; }
+.field input[type="search"] { -webkit-appearance: none; appearance: none; }
 
 /* ---------- notices ---------- */
 

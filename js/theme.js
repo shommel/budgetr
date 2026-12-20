@@ -1,4 +1,6 @@
 // Category colors and icons.
+
+import { CATEGORY_ICONS } from './icons.js';
 //
 // A category's `color` is either a preset id (e.g. "blue"), which has its own light- and
 // dark-mode shade, or a custom "#rrggbb" hex, used as-is in both modes.
@@ -28,21 +30,36 @@ export const COLORS = [
 
 const COLOR_IDS = new Set(COLORS.map((c) => c.id));
 
-export const ICONS = [
-  '🏠', '🛒', '🚗', '💡', '🍽️', '🎉', '📦', '☕', '🍔', '🍕',
-  '🍺', '✈️', '🚌', '⛽', '🏥', '💊', '💪', '💇', '👕', '🛍️',
-  '🎁', '🎬', '🎮', '🎵', '📚', '🎓', '💻', '📱', '📺', '🐶',
-  '👶', '🧹', '🔧', '🌱', '💳', '🏦', '💰', '📈', '🧾', '❤️',
-];
+// Icons are Lucide icon names (see js/icons.js). Income rows use this one.
+export const INCOME_ICON = 'banknote';
 
-export const INCOME_ICON = '💵';
-
-// Icons given to the starter categories (and to old data from before icons existed).
+// Icons given to the starter categories, and to older data whose category had none.
 export const DEFAULT_ICONS = {
-  housing: '🏠', rent: '🏠', groceries: '🛒', transportation: '🚗', transport: '🚗', gas: '⛽',
-  utilities: '💡', 'dining out': '🍽️', dining: '🍽️', restaurants: '🍽️', fun: '🎉',
-  entertainment: '🎬', other: '📦', shopping: '🛍️', health: '🏥', subscriptions: '📺',
+  housing: 'house', rent: 'house', groceries: 'shopping-cart', transportation: 'car', transport: 'car',
+  gas: 'fuel', utilities: 'lightbulb', 'dining out': 'utensils', dining: 'utensils', restaurants: 'utensils',
+  fun: 'party-popper', entertainment: 'film', other: 'package', shopping: 'shopping-bag', health: 'heart-pulse',
+  subscriptions: 'tv', savings: 'piggy-bank', pets: 'paw-print', travel: 'plane', gifts: 'gift', insurance: 'shield',
 };
+
+// The previous version used emoji; each one it offered maps to the closest icon.
+const EMOJI_TO_ICON = {
+  '🏠': 'house', '🛒': 'shopping-cart', '🚗': 'car', '💡': 'lightbulb', '🍽': 'utensils', '🎉': 'party-popper',
+  '📦': 'package', '☕': 'coffee', '🍔': 'sandwich', '🍕': 'pizza', '🍺': 'beer', '✈': 'plane', '🚌': 'bus',
+  '⛽': 'fuel', '🏥': 'stethoscope', '💊': 'pill', '💪': 'dumbbell', '💇': 'scissors', '👕': 'shirt',
+  '🛍': 'shopping-bag', '🎁': 'gift', '🎬': 'film', '🎮': 'gamepad-2', '🎵': 'music', '📚': 'book-open',
+  '🎓': 'graduation-cap', '💻': 'laptop', '📱': 'smartphone', '📺': 'tv', '🐶': 'dog', '👶': 'baby',
+  '🧹': 'sparkles', '🔧': 'wrench', '🌱': 'sprout', '💳': 'credit-card', '🏦': 'landmark', '💰': 'piggy-bank',
+  '📈': 'trending-up', '🧾': 'receipt', '❤': 'heart',
+};
+
+const CATEGORY_ICON_NAMES = new Set(CATEGORY_ICONS.map((i) => i.name));
+
+/** A saved icon value as an icon name: kept if valid, converted if it's an old emoji, else null. */
+export function toIcon(value) {
+  if (typeof value !== 'string') return null;
+  if (CATEGORY_ICON_NAMES.has(value)) return value;
+  return EMOJI_TO_ICON[value.replace(/\uFE0F/g, '').trim()] ?? null;
+}
 
 export function isColor(value) {
   return COLOR_IDS.has(value) || isHex(value);
@@ -66,16 +83,6 @@ export function nextColor(categories) {
   let best = COLORS[0].id;
   for (const [id, n] of counts) if (n < counts.get(best)) best = id;
   return best;
-}
-
-/** Keep only the first character (emoji) someone typed as an icon. */
-export function firstGrapheme(text) {
-  const s = String(text ?? '').trim();
-  if (!s) return null;
-  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-    for (const { segment } of new Intl.Segmenter().segment(s)) return segment;
-  }
-  return Array.from(s).slice(0, 2).join('');
 }
 
 /** Define the preset colors as CSS variables (--k-blue etc.) for light and dark mode. */

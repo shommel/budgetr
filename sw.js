@@ -2,7 +2,7 @@
 // Network first, so you always get the latest version when online; falls back to the
 // saved copy when offline. Your budget data is in localStorage, not in this cache.
 
-const CACHE = 'budgetr-v2';
+const CACHE = 'budgetr-v3';
 const SHELL = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const SHELL = [
   './js/logic.js',
   './js/store.js',
   './js/theme.js',
+  './js/icons.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-180.png',

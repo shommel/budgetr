@@ -4,7 +4,8 @@
 
 import * as L from './logic.js';
 import { load, save, newId, normalize, defaultState, lastBackup, markBackedUp } from './store.js';
-import { COLORS, ICONS, INCOME_ICON, cssColor, isHex, nextColor, firstGrapheme, installColorVariables } from './theme.js';
+import { COLORS, INCOME_ICON, cssColor, isHex, nextColor, installColorVariables } from './theme.js';
+import { CATEGORY_ICONS, svgIcon } from './icons.js';
 
 let state = load();
 const ui = {
@@ -75,9 +76,9 @@ function entryName(entry) {
 
 /** Row marker: the category's icon on a tint of its color (or just its color, if no icon). */
 function badge(type, cat) {
-  if (type === 'income') return `<span class="badge" style="--cat:var(--good)" aria-hidden="true"><i>${INCOME_ICON}</i></span>`;
+  if (type === 'income') return `<span class="badge" style="--cat:var(--good)" aria-hidden="true">${svgIcon(INCOME_ICON)}</span>`;
   const icon = cat?.icon;
-  return `<span class="badge${icon ? '' : ' plain'}" style="--cat:${categoryColor(cat)}" aria-hidden="true">${icon ? `<i>${esc(icon)}</i>` : ''}</span>`;
+  return `<span class="badge${icon ? '' : ' plain'}" style="--cat:${categoryColor(cat)}" aria-hidden="true">${icon ? svgIcon(icon) : ''}</span>`;
 }
 
 function signedMoney(entry) {
@@ -184,7 +185,7 @@ function chartCard(s) {
   const legend = slices.map((x) => `
     <button type="button" class="legend-row ${focus && focus !== x ? 'dim' : ''}" data-action="focus" data-key="${esc(x.key)}" aria-pressed="${focus === x}">
       <span class="swatch" style="background:${categoryColor(x.category)}"></span>
-      <span class="legend-name">${x.category?.icon ? `${esc(x.category.icon)} ` : ''}${esc(x.name)}</span>
+      <span class="legend-name">${x.category?.icon ? svgIcon(x.category.icon, 'icon legend-icon') : ''}${esc(x.name)}</span>
       <span class="legend-amt">${money(x.amount)}</span>
       <span class="legend-pct">${pct(x.amount)}</span>
     </button>`).join('');
@@ -445,7 +446,7 @@ function openEntry({ txnId, ruleId, newRule } = {}) {
   const title = isRule ? (isNew ? 'New repeating' : 'Edit repeating') : (isNew ? 'Add' : 'Edit');
 
   const chips = state.categories.length
-    ? state.categories.map((c) => `<label class="chip"><input type="radio" name="categoryId" value="${esc(c.id)}" ${c.id === v.categoryId ? 'checked' : ''}><span>${c.icon ? `<i class="chip-icon">${esc(c.icon)}</i>` : `<i class="dot" style="background:${categoryColor(c)}"></i>`}${esc(c.name)}</span></label>`).join('')
+    ? state.categories.map((c) => `<label class="chip"><input type="radio" name="categoryId" value="${esc(c.id)}" ${c.id === v.categoryId ? 'checked' : ''}><span>${c.icon ? `<i class="chip-icon" style="color:${categoryColor(c)}">${svgIcon(c.icon)}</i>` : `<i class="dot" style="background:${categoryColor(c)}"></i>`}${esc(c.name)}</span></label>`).join('')
     : '<p class="muted small">No categories yet. Add some on the Budget tab.</p>';
 
   const freqOptions = Object.entries(L.FREQUENCIES).map(([k, label]) => `<option value="${k}" ${k === v.frequency ? 'selected' : ''}>${label}</option>`).join('');
@@ -547,9 +548,8 @@ function openCategory(id) {
   const cat = id ? categoryById(id) : null;
   const pick = { color: cat?.color ?? nextColor(state.categories), icon: cat ? cat.icon : null };
   const customHex = isHex(pick.color) ? pick.color.toLowerCase() : '#5b8def';
-  const iconListed = pick.icon == null || ICONS.includes(pick.icon);
   const colorOpts = COLORS.map((c) => `<button type="button" class="color-opt" data-color="${c.id}" aria-label="${c.name}" style="--opt:var(--k-${c.id})"></button>`).join('');
-  const iconOpts = ['', ...ICONS].map((ic) => `<button type="button" class="icon-opt" data-icon="${esc(ic)}" aria-label="${ic ? esc(ic) : 'No icon'}">${ic ? esc(ic) : '<small>None</small>'}</button>`).join('');
+  const iconOpts = [{ name: '', label: 'No icon', words: 'none' }, ...CATEGORY_ICONS].map((ic) => `<button type="button" class="icon-opt" data-icon="${ic.name}" data-search="${esc(`${ic.label} ${ic.words} ${ic.name}`.toLowerCase())}" aria-label="${esc(ic.label)}" title="${esc(ic.label)}">${ic.name ? svgIcon(ic.name) : '<small>None</small>'}</button>`).join('');
 
   openSheet(`<form class="form" id="cat-form" novalidate>
     ${sheetHead(cat ? 'Edit category' : 'New category')}
@@ -564,8 +564,9 @@ function openCategory(id) {
     </div>
     <label class="field"><span>Hex code</span><input name="hex" maxlength="7" placeholder="#5b8def" value="${isHex(pick.color) ? esc(pick.color) : ''}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <h3 class="group-head">Icon</h3>
-    <div class="card icon-grid">${iconOpts}</div>
-    <label class="field"><span>Or type any emoji</span><input name="iconText" maxlength="16" value="${iconListed ? '' : esc(pick.icon)}" autocomplete="off" placeholder="🙂"></label>
+    <label class="field"><span>Search</span><input type="search" name="iconSearch" placeholder="e.g. food, pets, bills" autocomplete="off" enterkeyhint="search"></label>
+    <div class="card icon-grid">${iconOpts}<p class="muted small icon-none" hidden>No icons match.</p></div>
+    <p class="muted small">Icons by <a href="https://lucide.dev" target="_blank" rel="noopener">Lucide</a> (ISC license).</p>
     <p class="form-error" role="alert"></p>
     <button type="submit" class="btn primary">Save</button>
     ${cat ? `<button type="button" class="btn danger" data-action="delete-category" data-id="${esc(cat.id)}">Delete category</button>` : ''}
@@ -582,12 +583,13 @@ function openCategory(id) {
         el.classList.toggle('selected', on);
       }
       for (const el of sheet.querySelectorAll('.icon-opt')) {
-        el.classList.toggle('selected', (el.dataset.icon || null) === pick.icon && !f.iconText.value.trim());
+        el.classList.toggle('selected', (el.dataset.icon || null) === pick.icon);
       }
+      $('.icon-grid', sheet).style.setProperty('--pick', cssColor(pick.color));
       const preview = $('#cat-badge', sheet);
       preview.style.setProperty('--cat', cssColor(pick.color));
       preview.classList.toggle('plain', !pick.icon);
-      preview.innerHTML = pick.icon ? `<i>${esc(pick.icon)}</i>` : '';
+      preview.innerHTML = pick.icon ? svgIcon(pick.icon) : '';
       $('#cat-preview-name', sheet).textContent = f.name.value.trim() || 'New category';
     };
     const useCustom = (hex) => {
@@ -608,7 +610,6 @@ function openCategory(id) {
       const icon = e.target.closest('.icon-opt');
       if (icon) {
         pick.icon = icon.dataset.icon || null;
-        f.iconText.value = '';
         sync();
       }
     });
@@ -621,10 +622,19 @@ function openCategory(id) {
       const hex = raw.startsWith('#') ? raw : `#${raw}`;
       if (isHex(hex)) useCustom(hex);
     });
-    f.iconText.addEventListener('input', () => {
-      const typed = firstGrapheme(f.iconText.value);
-      if (typed) pick.icon = typed;
-      sync();
+    f.iconSearch.addEventListener('input', () => {
+      const words = f.iconSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      for (const el of sheet.querySelectorAll('.icon-opt')) {
+        const match = words.every((w) => el.dataset.search.includes(w));
+        el.hidden = !match;
+        if (match) shown++;
+      }
+      $('.icon-none', sheet).hidden = shown > 0;
+    });
+    // Enter in the search box searches; it shouldn't save the form.
+    f.iconSearch.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') e.preventDefault();
     });
     f.name.addEventListener('input', sync);
 
@@ -811,6 +821,8 @@ window.addEventListener('storage', () => {
 });
 
 installColorVariables();
+// Draw the header and tab bar icons (index.html marks where they go).
+for (const el of document.querySelectorAll('[data-ui-icon]')) el.outerHTML = svgIcon(el.dataset.uiIcon);
 render();
 
 // Offline support. Service workers need https or localhost.

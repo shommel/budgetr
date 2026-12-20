@@ -3,7 +3,8 @@
 
 import * as L from '../js/logic.js';
 import { normalize, defaultState } from '../js/store.js';
-import { nextColor, cssColor, firstGrapheme, COLORS } from '../js/theme.js';
+import { nextColor, cssColor, toIcon, COLORS } from '../js/theme.js';
+import { svgIcon, hasIcon, CATEGORY_ICONS } from '../js/icons.js';
 
 const log = globalThis.print ?? console.log;
 let passed = 0;
@@ -162,14 +163,28 @@ eq(L.monthlyEquivalent(rule({ frequency: 'yearly', amount: 12000 })), 1000, 'yea
   };
   const up = normalize(JSON.parse(JSON.stringify(v1)));
   eq(up.categories.map((c) => c.color), ['orange', 'slate', 'blue'], 'slots become named colors');
-  eq(up.categories.map((c) => c.icon), ['🛒', null, '🏠'], 'familiar names get icons');
+  eq(up.categories.map((c) => c.icon), ['shopping-cart', null, 'house'], 'familiar names get icons');
   eq(up.categories.map((c) => c.limit), [40000, 0, 80000], 'limits kept');
   eq(up.transactions.length + up.recurring.length, 2, 'transactions and rules kept');
   eq('colorSlot' in up.categories[0], false, 'old field dropped');
   const again = normalize(JSON.parse(JSON.stringify(up)));
   eq(again.categories, up.categories, 'upgrading twice changes nothing');
-  const custom = normalize({ categories: [{ id: 'x', name: 'X', color: '#12ab9F', icon: '🐶🐱' }, { id: 'y', name: 'Groceries', icon: null }], transactions: [] });
-  eq(custom.categories.map((c) => [c.color, c.icon]), [['#12ab9F', '🐶'], ['slate', null]], 'custom hex kept, one icon, chosen "no icon" kept');
+  const custom = normalize({ categories: [{ id: 'x', name: 'X', color: '#12ab9F', icon: 'dog' }, { id: 'y', name: 'Groceries', icon: null }], transactions: [] });
+  eq(custom.categories.map((c) => [c.color, c.icon]), [['#12ab9F', 'dog'], ['slate', null]], 'custom hex and icon kept, chosen "no icon" kept');
+}
+
+// --- upgrading data saved by the emoji version ---
+{
+  const v2 = {
+    categories: [
+      { id: 'a', name: 'Food', color: 'orange', icon: '🍕' },
+      { id: 'b', name: 'Dining out', color: 'magenta', icon: '🍽️' },
+      { id: 'c', name: 'Weird', color: 'blue', icon: '🦄' },
+      { id: 'd', name: 'Love', color: 'red', icon: '❤️' },
+    ],
+    transactions: [],
+  };
+  eq(normalize(v2).categories.map((c) => c.icon), ['pizza', 'utensils', null, 'heart'], 'emoji become icons, unknown emoji → none');
 }
 
 // --- theme ---
@@ -179,8 +194,11 @@ eq(nextColor(COLORS.map((c) => ({ color: c.id })).concat([{ color: 'blue' }])), 
 eq(cssColor('blue'), 'var(--k-blue)', 'preset → variable');
 eq(cssColor('#abcdef'), '#abcdef', 'hex as-is');
 eq(cssColor('nope'), 'var(--c-none)', 'unknown → gray');
-eq(firstGrapheme('  👨‍👩‍👧 family'), '👨‍👩‍👧', 'keeps a whole emoji');
-eq(firstGrapheme(''), null, 'empty icon');
+eq(toIcon('chevron-left'), null, 'app-only icons are not category icons');
+eq(toIcon(42), null, 'non-text icon');
+eq(CATEGORY_ICONS.every((i) => hasIcon(i.name)), true, 'every category icon has its drawing');
+eq(svgIcon('house').startsWith('<svg class="icon" viewBox="0 0 24 24"'), true, 'svgIcon markup');
+eq(svgIcon('nope'), '', 'unknown icon draws nothing');
 
 log(`${passed} passed, ${failed} failed`);
 if (failed) throw new Error(`${failed} test(s) failed`);

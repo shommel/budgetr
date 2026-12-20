@@ -2,7 +2,7 @@
 // nothing is sent anywhere. Use Settings → Export backup to keep a copy.
 
 import { isISODate } from './logic.js';
-import { COLORS, DEFAULT_ICONS, isColor, firstGrapheme } from './theme.js';
+import { COLORS, DEFAULT_ICONS, isColor, toIcon } from './theme.js';
 
 const KEY = 'budgetr:v1';
 const BACKUP_KEY = 'budgetr:lastBackup';
@@ -36,9 +36,12 @@ function categoryColor(c) {
   return 'slate';
 }
 
-/** A category's icon. Data saved before icons existed gets one if its name is a familiar one. */
+/**
+ * A category's icon name. Emoji from the previous version become the matching icon; data saved
+ * before icons existed gets one if the category's name is a familiar one.
+ */
 function categoryIcon(c) {
-  if ('icon' in c) return typeof c.icon === 'string' ? firstGrapheme(c.icon) : null;
+  if ('icon' in c) return toIcon(c.icon);
   return DEFAULT_ICONS[String(c.name).trim().toLowerCase()] ?? null;
 }
 
